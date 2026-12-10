@@ -811,7 +811,10 @@ void Arm64JITCore::EmitSuspendInterruptCheck() {
     }
   }
 
-  if (CTX->HostFeatures.ProcessFeatures.HostType != FEXCore::HostFeatures::HostTypeEnum::Linux) {
+  // Darwin port: only the Windows hosts ring the suspend doorbell. The port's host type is Unknown: no check, as when
+  // this was compiled for _WIN32 only.
+  if (CTX->HostFeatures.ProcessFeatures.HostType == FEXCore::HostFeatures::HostTypeEnum::Wow64 ||
+      CTX->HostFeatures.ProcessFeatures.HostType == FEXCore::HostFeatures::HostTypeEnum::Arm64ec) {
     static constexpr uint16_t SuspendMagic {0xCAFE};
     constexpr size_t SuspendDoorbellOffset = offsetof(FEXCore::Core::InternalThreadState, InterruptFaultPage.InternalData.SuspendDoorbell) -
                                              offsetof(FEXCore::Core::InternalThreadState, BaseFrameState);

@@ -1290,12 +1290,14 @@ void OpDispatchBuilder::MOVSegOp(OpcodeArgs, bool ToSeg) {
     case FEXCore::X86State::REG_RCX: // CS
     case FEXCore::X86State::REG_R9:  // CS
       // CPL3 can't write to this
-      Break(FEXCore::IR::BreakDefinition {
-        .ErrorRegister = 0,
-        .Signal = SIGILL,
-        .TrapNumber = 0,
-        .si_code = 0,
-      });
+      Break(
+        FEXCore::IR::BreakDefinition {
+          .ErrorRegister = 0,
+          .Signal = SIGILL,
+          .TrapNumber = 0,
+          .si_code = 0,
+        },
+        GetRelocatedPC(Op, -Op->InstSize));
       break;
     case FEXCore::X86State::REG_RDX: // SS
     case FEXCore::X86State::REG_R10: // SS
@@ -5049,6 +5051,7 @@ void OpDispatchBuilder::STROp(OpcodeArgs) {
 void OpDispatchBuilder::INTOp(OpcodeArgs) {
   IR::BreakDefinition Reason;
   bool SetRIPToNext = false;
+  bool SetsSignalAddr = false;
 
   switch (Op->OP) {
   case 0xCD: { // INT imm8
@@ -5086,13 +5089,20 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
         return;
       }
 
-      if (CTX->HostFeatures.ProcessFeatures.HostType == FEXCore::HostFeatures::HostTypeEnum::Arm64ec) {
-        // This is used when QueryPerformanceCounter is called on recent Windows versions, it causes CNTVCT to be written into RAX.
-        constexpr uint8_t GET_CNTVCT_LITERAL = 0x81;
-        if (Literal == GET_CNTVCT_LITERAL) {
-          StoreGPRRegister(X86State::REG_RAX, _CycleCounter(false));
-          return;
+      // This is used when QueryPerformanceCounter is called on recent Windows versions, it causes CNTVCT to be written into RAX,
+      // or EDX:EAX for 32-bit processes.
+      constexpr uint8_t GET_CNTVCT_LITERAL = 0x81;
+      if (Literal == GET_CNTVCT_LITERAL) {
+        auto Counter = _CycleCounter(false);
+        if (Is64BitMode) {
+          StoreGPRRegister(X86State::REG_RAX, Counter);
+
+        } else {
+          StoreGPRRegister(X86State::REG_RAX, _Bfe(OpSize::i64Bit, 32, 0, Counter));
+          StoreGPRRegister(X86State::REG_RDX, _Bfe(OpSize::i64Bit, 32, 32, Counter));
         }
+
+        return;
       }
     }
 
@@ -5115,6 +5125,7 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
     Reason.TrapNumber = X86State::X86_TRAPNO_DB;
     Reason.si_code = 1;
     SetRIPToNext = true;
+    SetsSignalAddr = true;
     break;
   case 0xF4: { // HLT
     Reason.ErrorRegister = 0;
@@ -5128,6 +5139,7 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
     Reason.Signal = Core::FAULT_SIGILL;
     Reason.TrapNumber = X86State::X86_TRAPNO_UD;
     Reason.si_code = 2;
+    SetsSignalAddr = true;
     break;
   case 0xCC: // INT3
     Reason.ErrorRegister = 0;
@@ -5144,14 +5156,16 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
 
   const auto GPRSize = GetGPROpSize();
 
+  Ref NewRIP {};
+
   if (SetRIPToNext) {
     BlockSetRIP = SetRIPToNext;
 
     // We want to set RIP to the next instruction after INT3/INT1
-    auto NewRIP = GetRelocatedPC(Op);
+    NewRIP = GetRelocatedPC(Op);
     _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
   } else if (Op->OP != 0xCE) {
-    auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
+    NewRIP = GetRelocatedPC(Op, -Op->InstSize);
     _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
   }
 
@@ -5177,7 +5191,7 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
     StartNewBlock();
   } else {
     BlockSetRIP = true;
-    Break(Reason);
+    Break(Reason, SetsSignalAddr ? NewRIP : 0);
   }
 }
 
@@ -5465,32 +5479,38 @@ void OpDispatchBuilder::BreakpointOp(OpcodeArgs, uint32_t BP) {
 }
 
 void OpDispatchBuilder::UnimplementedOp(OpcodeArgs) {
-  BreakOp(Op, FEXCore::IR::BreakDefinition {
-                .ErrorRegister = 0,
-                .Signal = SIGILL,
-                .TrapNumber = X86State::X86_TRAPNO_UD,
-                .si_code = 2, ///< ILL_ILLOPN
-              });
+  BreakOp(Op,
+          FEXCore::IR::BreakDefinition {
+            .ErrorRegister = 0,
+            .Signal = SIGILL,
+            .TrapNumber = X86State::X86_TRAPNO_UD,
+            .si_code = 2, ///< ILL_ILLOPN
+          },
+          GetRelocatedPC(Op));
 }
 
 void OpDispatchBuilder::PermissionRestrictedOp(OpcodeArgs) {
-  BreakOp(Op, FEXCore::IR::BreakDefinition {
-                .ErrorRegister = 0,
-                .Signal = SIGSEGV,
-                .TrapNumber = X86State::X86_TRAPNO_GP,
-                .si_code = 0x80,
-              });
+  BreakOp(Op,
+          FEXCore::IR::BreakDefinition {
+            .ErrorRegister = 0,
+            .Signal = SIGSEGV,
+            .TrapNumber = X86State::X86_TRAPNO_GP,
+            .si_code = 0x80,
+          },
+          GetRelocatedPC(Op));
 }
 
 void OpDispatchBuilder::InvalidOp(OpcodeArgs) {
   // Darwin port: #UD, as Linux reports it (trap 6, ILL_ILLOPN). Trap 0 made Wine log "Got unexpected trap 0" for every
   // VMCALL or VMMCALL NCGuard probes with.
-  BreakOp(Op, FEXCore::IR::BreakDefinition {
-                .ErrorRegister = 0,
-                .Signal = SIGILL,
-                .TrapNumber = X86State::X86_TRAPNO_UD,
-                .si_code = 2, ///< ILL_ILLOPN
-              });
+  BreakOp(Op,
+          FEXCore::IR::BreakDefinition {
+            .ErrorRegister = 0,
+            .Signal = SIGILL,
+            .TrapNumber = X86State::X86_TRAPNO_UD,
+            .si_code = 2, ///< ILL_ILLOPN
+          },
+          GetRelocatedPC(Op));
 }
 
 void OpDispatchBuilder::NoExecOrPartialOp(OpcodeArgs) {

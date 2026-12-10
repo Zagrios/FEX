@@ -545,7 +545,7 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_01h(uint32_t Leaf) const {
             (1 << 25) | // SSE
             (1 << 26) | // SSE2
             (0 << 27) | // Self Snoop
-            (0 << 28) | // (HTT) Max APIC IDs reserved field is valid
+            (1 << 28) | // (HTT) Max APIC IDs reserved field is valid
             (1 << 29) | // Thermal monitor
             (0 << 30) | // Reserved
             (0 << 31);  // Pending break enable
@@ -572,6 +572,10 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_02h(uint32_t Leaf) const {
 // 4: Deterministic cache parameters for each level
 FEXCore::CPUID::FunctionResults CPUIDEmu::Function_04h(uint32_t Leaf) const {
   FEXCore::CPUID::FunctionResults Res {};
+#ifdef CPUID_AMD
+  // CPUID function 4h is Intel exclusive.
+  return Res;
+#endif
   constexpr uint32_t CacheType_Data = 1;
   constexpr uint32_t CacheType_Instruction = 2;
   constexpr uint32_t CacheType_Unified = 3;
@@ -679,6 +683,8 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_07h(uint32_t Leaf) const {
   // Without these features the implementation is so slow that it is likely
   // to harm performance.
   const uint32_t SupportsAVXVNNI = SupportsAVX() && (CTX->HostFeatures.SupportsI8MM || CTX->HostFeatures.SupportsDotProd);
+  const uint32_t SupportsAVXConvert = SupportsAVX() && CTX->HostFeatures.SupportsBF16;
+  const uint32_t SupportsAVXIFMA = SupportsAVX() && CTX->HostFeatures.SupportsSVE();
 
   if (Leaf == 0) {
 #ifndef _WIN32
@@ -702,9 +708,8 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_07h(uint32_t Leaf) const {
     const uint32_t X87DataPtrExcept = (CTX->Config.JITFeatures & FEXCore::Config::JITFeatures::ENABLEX87FIP) == 0;
 
     // Number of subfunctions
-    // TODO: For now, subfunction 1 only exposes AVX-VNNI so we make it conditional
-    // on AVX-VNNI support. We should revisit this if/when we add more to this leaf.
-    Res.eax = SupportsAVXVNNI;
+    Res.eax = (SupportsAVXVNNI || SupportsAVXConvert || SupportsAVXIFMA) ? 1 : 0;
+
     Res.ebx = (1 << 0) |                       // FS/GS support
               (0 << 1) |                       // TSC adjust MSR
               (0 << 2) |                       // SGX
@@ -804,40 +809,38 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_07h(uint32_t Leaf) const {
               (0 << 30) |                  // Arch capabilities - MSR module specific
               (0 << 31);                   // SSBD - Speculative Store Bypass Disable
   } else if (Leaf == 1) {
-    const uint32_t SupportsAVXConvert = SupportsAVX() && CTX->HostFeatures.SupportsBF16;
-
-    Res.eax = (0U << 0) |              // SHA512
-              (0U << 1) |              // SM3
-              (0U << 2) |              // SM4
-              (0U << 3) |              // RAO_INT
-              (SupportsAVXVNNI << 4) | // AVX_VNNI
-              (0U << 5) |              // AVX512_BF16
-              (0U << 6) |              // LASS (Linear Address Space Separation)
-              (0U << 7) |              // CMPCCXADD
-              (0U << 8) |              // ARCH_PERFMON_EXT
-              (0U << 9) |              // Reserved
-              (0U << 10) |             // FAST_REP_MOVSB
-              (0U << 11) |             // FAST_REP_STOSB
-              (0U << 12) |             // FAST_REP_CMPSB_SCASB
-              (0U << 13) |             // Reserved
-              (0U << 14) |             // Reserved
-              (0U << 15) |             // Reserved
-              (0U << 16) |             // Reserved
-              (0U << 17) |             // FRED (Flexible Return and Event Delivery)
-              (0U << 18) |             // LKGS (Load into Kernel GS Base)
-              (0U << 19) |             // WRMSRNS
-              (0U << 20) |             // NMI_SRC
-              (0U << 21) |             // AMX_FP16
-              (0U << 22) |             // HRESET
-              (0U << 23) |             // AVX_IFMA
-              (0U << 24) |             // Reserved
-              (0U << 25) |             // Reserved
-              (0U << 26) |             // LAM (Linear Address Masking)
-              (0U << 27) |             // MSRLIST
-              (0U << 28) |             // Reserved
-              (0U << 29) |             // Reserved
-              (0U << 30) |             // INVD_DISABLE_POST_BIOS_DONE
-              (0U << 31);              // MOVRS
+    Res.eax = (0U << 0) |               // SHA512
+              (0U << 1) |               // SM3
+              (0U << 2) |               // SM4
+              (0U << 3) |               // RAO_INT
+              (SupportsAVXVNNI << 4) |  // AVX_VNNI
+              (0U << 5) |               // AVX512_BF16
+              (0U << 6) |               // LASS (Linear Address Space Separation)
+              (0U << 7) |               // CMPCCXADD
+              (0U << 8) |               // ARCH_PERFMON_EXT
+              (0U << 9) |               // Reserved
+              (0U << 10) |              // FAST_REP_MOVSB
+              (0U << 11) |              // FAST_REP_STOSB
+              (0U << 12) |              // FAST_REP_CMPSB_SCASB
+              (0U << 13) |              // Reserved
+              (0U << 14) |              // Reserved
+              (0U << 15) |              // Reserved
+              (0U << 16) |              // Reserved
+              (1U << 17) |              // FRED (Flexible Return and Event Delivery)
+              (0U << 18) |              // LKGS (Load into Kernel GS Base)
+              (0U << 19) |              // WRMSRNS
+              (0U << 20) |              // NMI_SRC
+              (0U << 21) |              // AMX_FP16
+              (0U << 22) |              // HRESET
+              (SupportsAVXIFMA << 23) | // AVX_IFMA
+              (0U << 24) |              // Reserved
+              (0U << 25) |              // Reserved
+              (0U << 26) |              // LAM (Linear Address Masking)
+              (0U << 27) |              // MSRLIST
+              (0U << 28) |              // Reserved
+              (0U << 29) |              // Reserved
+              (0U << 30) |              // INVD_DISABLE_POST_BIOS_DONE
+              (0U << 31);               // MOVRS
 
     // Bits 4-31 currently reserved.
     Res.ebx = (0U << 0) | // PPIN
@@ -858,13 +861,13 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_07h(uint32_t Leaf) const {
               (0U << 1) |                 // Reserved
               (0U << 2) |                 // Reserved
               (0U << 3) |                 // Reserved
-              (0U << 4) |                 // AVX_VNNI_INT8
+              (SupportsAVXVNNI << 4) |    // AVX_VNNI_INT8
               (SupportsAVXConvert << 5) | // AVX_NE_CONVERT
               (0U << 6) |                 // Reserved
               (0U << 7) |                 // Reserved
               (0U << 8) |                 // AMX_COMPLEX
               (0U << 9) |                 // Reserved
-              (0U << 10) |                // AVX_VNNI_INT16
+              (SupportsAVXVNNI << 10) |   // AVX_VNNI_INT16
               (0U << 11) |                // Reserved
               (0U << 12) |                // Reserved
               (0U << 13) |                // UTMR (User-timer events)
@@ -1021,7 +1024,7 @@ static_assert(GitString.size() < 32);
 // Hypervisor CPUID information leaf
 FEXCore::CPUID::FunctionResults CPUIDEmu::Function_4000_0001h(uint32_t Leaf) const {
   FEXCore::CPUID::FunctionResults Res {};
-  constexpr uint32_t MaximumSubLeafNumber = 2;
+  constexpr uint32_t MaximumSubLeafNumber = 11;
   if (Leaf == 0) {
     // EAX[3:0] Is the host architecture that FEX is running under
 #ifdef ARCHITECTURE_x86_64
@@ -1042,6 +1045,41 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_4000_0001h(uint32_t Leaf) con
     memcpy(&Res, GitString.data(), std::min<size_t>(GitString.size(), sizeof(FEXCore::CPUID::FunctionResults)));
   } else if (Leaf == 2) {
     memcpy(&Res, GitString.data() + 16, std::min<size_t>(std::max<ssize_t>(0, GitString.size() - 16), sizeof(FEXCore::CPUID::FunctionResults)));
+  } else if (Leaf == 3) {
+    // ISAR0, ISAR1
+    memcpy(&Res.eax, &ARMRegisters.ISAR0, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.ISAR1, sizeof(uint64_t));
+  } else if (Leaf == 4) {
+    // ISAR2, ISAR3
+    memcpy(&Res.eax, &ARMRegisters.ISAR2, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.ISAR3, sizeof(uint64_t));
+  } else if (Leaf == 5) {
+    // MMFR0, MMFR1
+    memcpy(&Res.eax, &ARMRegisters.MMFR0, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.MMFR1, sizeof(uint64_t));
+  } else if (Leaf == 6) {
+    // MMFR2, MMFR3
+    memcpy(&Res.eax, &ARMRegisters.MMFR2, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.MMFR3, sizeof(uint64_t));
+  } else if (Leaf == 7) {
+    // PFR0, PFR1
+    memcpy(&Res.eax, &ARMRegisters.PFR0, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.PFR1, sizeof(uint64_t));
+  } else if (Leaf == 8) {
+    // PFR2, DCZID
+    memcpy(&Res.eax, &ARMRegisters.PFR2, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.DCZID, sizeof(uint64_t));
+  } else if (Leaf == 9) {
+    // ZFR0, SMFR0
+    memcpy(&Res.eax, &ARMRegisters.ZFR0, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.SMFR0, sizeof(uint64_t));
+  } else if (Leaf == 10) {
+    // CTR, FPFR0
+    memcpy(&Res.eax, &ARMRegisters.CTR, sizeof(uint64_t));
+    memcpy(&Res.ecx, &ARMRegisters.FPFR0, sizeof(uint64_t));
+  } else if (Leaf == 11) {
+    // MMFR4, Reserved
+    memcpy(&Res.eax, &ARMRegisters.MMFR4, sizeof(uint64_t));
   }
 
   return Res;
@@ -1264,9 +1302,9 @@ FEXCore::CPUID::FunctionResults CPUIDEmu::Function_8000_0008h(uint32_t Leaf) con
             (CTX->HostFeatures.SupportsCLZERO << 0); // CLZERO support
 
   uint32_t CoreCount = Cores - 1;
-  Res.ecx = (0 << 16) |                    // PerfTscSize: Performance timestamp count size
-            (std::bit_ceil(Cores) << 12) | // ApicIdSize: Number of bits in ApicID
-            (CoreCount << 0);              // Count count subtract one
+  Res.ecx = (0 << 16) |                                    // PerfTscSize: Performance timestamp count size
+            (FEXCore::ilog2(std::bit_ceil(Cores)) << 12) | // ApicIdSize: Number of bits in ApicID
+            (CoreCount << 0);                              // Count count subtract one
 
   return Res;
 }

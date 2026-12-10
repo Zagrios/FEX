@@ -272,6 +272,7 @@ enum InstType {
   TYPE_INST,
   TYPE_X87 = TYPE_INST,
   TYPE_INVALID,
+  TYPE_UNIMPLEMENTED,
   TYPE_COPY_OTHER,
   // Changes `X86InstInfo::OpcodeDispatcher` member to use the `Indirect` version.
   // Points to a 2 member array of X86InstInfo to choose instruction description based on executing bitness.

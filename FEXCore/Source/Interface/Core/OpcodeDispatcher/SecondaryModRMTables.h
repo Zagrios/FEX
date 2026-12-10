@@ -17,11 +17,11 @@ constexpr DispatchTableEntry OpDispatch_SecondaryModRMTables[] = {
   {((2 << 3) | 7), 1, &OpDispatchBuilder::PermissionRestrictedOp},
 
   // REG /5
-  {((4 << 3) | 0), 1, &OpDispatchBuilder::SerializeOp},
+  {((3 << 3) | 0), 1, &OpDispatchBuilder::SerializeOp},
 
   // REG /7
-  {((3 << 3) | 1), 1, &OpDispatchBuilder::RDTSCPOp},
-  {((3 << 3) | 4), 1, &OpDispatchBuilder::CLZeroOp},
+  {((4 << 3) | 1), 1, &OpDispatchBuilder::RDTSCPOp},
+  {((4 << 3) | 4), 1, &OpDispatchBuilder::CLZeroOp},
 };
 
 } // namespace FEXCore::IR

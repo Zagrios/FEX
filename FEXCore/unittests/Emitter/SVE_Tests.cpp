@@ -120,31 +120,37 @@ TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE permute vector elements") 
   TEST_SINGLE(zip1(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip1 z30.h, z29.h, z28.h");
   TEST_SINGLE(zip1(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip1 z30.s, z29.s, z28.s");
   TEST_SINGLE(zip1(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip1 z30.d, z29.d, z28.d");
+  TEST_SINGLE(zip1(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip1 z30.q, z29.q, z28.q");
 
   TEST_SINGLE(zip2(SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip2 z30.b, z29.b, z28.b");
   TEST_SINGLE(zip2(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip2 z30.h, z29.h, z28.h");
   TEST_SINGLE(zip2(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip2 z30.s, z29.s, z28.s");
   TEST_SINGLE(zip2(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip2 z30.d, z29.d, z28.d");
+  TEST_SINGLE(zip2(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "zip2 z30.q, z29.q, z28.q");
 
   TEST_SINGLE(uzp1(SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp1 z30.b, z29.b, z28.b");
   TEST_SINGLE(uzp1(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp1 z30.h, z29.h, z28.h");
   TEST_SINGLE(uzp1(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp1 z30.s, z29.s, z28.s");
   TEST_SINGLE(uzp1(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp1 z30.d, z29.d, z28.d");
+  TEST_SINGLE(uzp1(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp1 z30.q, z29.q, z28.q");
 
   TEST_SINGLE(uzp2(SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp2 z30.b, z29.b, z28.b");
   TEST_SINGLE(uzp2(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp2 z30.h, z29.h, z28.h");
   TEST_SINGLE(uzp2(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp2 z30.s, z29.s, z28.s");
   TEST_SINGLE(uzp2(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp2 z30.d, z29.d, z28.d");
+  TEST_SINGLE(uzp2(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "uzp2 z30.q, z29.q, z28.q");
 
   TEST_SINGLE(trn1(SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn1 z30.b, z29.b, z28.b");
   TEST_SINGLE(trn1(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn1 z30.h, z29.h, z28.h");
   TEST_SINGLE(trn1(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn1 z30.s, z29.s, z28.s");
   TEST_SINGLE(trn1(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn1 z30.d, z29.d, z28.d");
+  TEST_SINGLE(trn1(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn1 z30.q, z29.q, z28.q");
 
   TEST_SINGLE(trn2(SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn2 z30.b, z29.b, z28.b");
   TEST_SINGLE(trn2(SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn2 z30.h, z29.h, z28.h");
   TEST_SINGLE(trn2(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn2 z30.s, z29.s, z28.s");
   TEST_SINGLE(trn2(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn2 z30.d, z29.d, z28.d");
+  TEST_SINGLE(trn2(SubRegSize::i128Bit, ZReg::z30, ZReg::z29, ZReg::z28), "trn2 z30.q, z29.q, z28.q");
 }
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE integer compare with unsigned immediate") {
   TEST_SINGLE(cmphi(SubRegSize::i8Bit, PReg::p6, PReg::p5.Zeroing(), ZReg::z30, 0), "cmphi p6.b, p5/z, z30.b, #0");
@@ -2523,11 +2529,18 @@ TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE Integer Multiply-Add - Unp
 }
 
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE integer dot product (unpredicated)") {
-  TEST_SINGLE(sdot(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.s, z29.b, z28.b");
-  TEST_SINGLE(sdot(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.d, z29.h, z28.h");
+  // TODO: re-enable the 16->32 versions once SVE2.1 support is available
+  // TODO: re-enable the 8->16 versions once SVE2.3 support is available
 
-  TEST_SINGLE(udot(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.s, z29.b, z28.b");
-  TEST_SINGLE(udot(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.d, z29.h, z28.h");
+  TEST_SINGLE(sdot(SubRegSize::i32Bit, SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.s, z29.b, z28.b");
+  TEST_SINGLE(sdot(SubRegSize::i64Bit, SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.d, z29.h, z28.h");
+  // TEST_SINGLE(sdot(SubRegSize::i16Bit, SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.h, z29.b, z28.b");
+  // TEST_SINGLE(sdot(SubRegSize::i32Bit, SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "sdot z30.s, z29.h, z28.h");
+
+  TEST_SINGLE(udot(SubRegSize::i32Bit, SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.s, z29.b, z28.b");
+  TEST_SINGLE(udot(SubRegSize::i64Bit, SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.d, z29.h, z28.h");
+  // TEST_SINGLE(udot(SubRegSize::i16Bit, SubRegSize::i8Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.h, z29.b, z28.b");
+  // TEST_SINGLE(udot(SubRegSize::i32Bit, SubRegSize::i16Bit, ZReg::z30, ZReg::z29, ZReg::z28), "udot z30.s, z29.h, z28.h");
 }
 
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE2 saturating multiply-add interleaved long") {
@@ -2580,6 +2593,11 @@ TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE2 complex integer multiply-
   TEST_SINGLE(sqrdcmlah(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28, Rotation::ROTATE_90), "sqrdcmlah z30.d, z29.d, z28.d, #90");
   TEST_SINGLE(sqrdcmlah(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28, Rotation::ROTATE_180), "sqrdcmlah z30.d, z29.d, z28.d, #180");
   TEST_SINGLE(sqrdcmlah(SubRegSize::i64Bit, ZReg::z30, ZReg::z29, ZReg::z28, Rotation::ROTATE_270), "sqrdcmlah z30.d, z29.d, z28.d, #270");
+}
+
+TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: BFloat16 floating-point dot product") {
+  TEST_SINGLE(bfdot(ZReg::z15, ZReg::z7, ZReg::z21), "bfdot z15.s, z7.h, z21.h");
+  TEST_SINGLE(bfdot(ZReg::z30, ZReg::z29, ZReg::z28), "bfdot z30.s, z29.h, z28.h");
 }
 
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE2 integer multiply-add long") {
@@ -3401,7 +3419,10 @@ TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE2 crypto constructive binar
   TEST_SINGLE(rax1(ZReg::z29, ZReg::z30, ZReg::z31), "rax1 z29.d, z30.d, z31.d");
 }
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE BFloat16 floating-point dot product (indexed)") {
-  // TODO: Implement in emitter.
+  TEST_SINGLE(bfdot(ZReg::z30, ZReg::z29, ZReg::z7, 0), "bfdot z30.s, z29.h, z7.h[0]");
+  TEST_SINGLE(bfdot(ZReg::z30, ZReg::z29, ZReg::z7, 1), "bfdot z30.s, z29.h, z7.h[1]");
+  TEST_SINGLE(bfdot(ZReg::z30, ZReg::z29, ZReg::z7, 2), "bfdot z30.s, z29.h, z7.h[2]");
+  TEST_SINGLE(bfdot(ZReg::z30, ZReg::z29, ZReg::z7, 3), "bfdot z30.s, z29.h, z7.h[3]");
 }
 TEST_CASE_METHOD(TestDisassembler, "Emitter: SVE: SVE floating-point multiply-add long (indexed)") {
   TEST_SINGLE(fmlalb(SubRegSize::i32Bit, ZReg::z30, ZReg::z29, ZReg::z7, 0), "fmlalb z30.s, z29.h, z7.h[0]");

@@ -20,9 +20,11 @@
 #include <FEXCore/fextl/map.h>
 #include <FEXCore/fextl/vector.h>
 
+#include <algorithm>
 #include <bit>
 #include <cstdint>
 #include <fmt/format.h>
+#include <span>
 #include <stddef.h>
 #include <utility>
 #include <xxhash.h>
@@ -691,14 +693,16 @@ public:
 
   void VPMADDUBSWOp(OpcodeArgs);
   void VPMADDWDOp(OpcodeArgs);
-  void VPDPBUSDOp(OpcodeArgs, bool Saturating);
-  void VPDPWSSDOp(OpcodeArgs, bool Saturating);
+  void VPDPBxxDOp(OpcodeArgs, bool LHSSigned, bool RHSSigned, bool Saturating);
+  void VPDPWxxDOp(OpcodeArgs, bool LHSSigned, bool RHSSigned, bool Saturating);
 
   void VPMASKMOVOp(OpcodeArgs, bool IsStore);
 
   void VPMULHRSWOp(OpcodeArgs);
   void VPMULHWOp(OpcodeArgs, bool Signed);
   void VPMULLOp(OpcodeArgs, IR::OpSize ElementSize, bool Signed);
+
+  void VPMADD52xUQOp(OpcodeArgs, bool HighHalf);
 
   void VPSADBWOp(OpcodeArgs);
 
@@ -950,6 +954,66 @@ public:
     return _VTBL1(OpSize::i128Bit, Src, LookupIndexes);
   }
 
+  // Returns true if Value == SHADataShuffle(X), and X is the result of one of Ops.
+  bool IsSHADataShuffle(Ref Value, std::span<const IROps> Ops) {
+    const Ref X = GetArgIfOp(Value, OP_VTBL1, 0);
+    if (!X) {
+      return false;
+    }
+
+    const auto XOp = GetOpHeader(WrapNode(X))->Op;
+    return std::any_of(Ops.begin(), Ops.end(), [XOp](auto Op) { return XOp == Op; });
+  }
+
+  // Helper that determine the last "real" definition of a register,
+  // following through up to a single copy. This is useful for detecting
+  // patterns necessary for some peephole optimizations.
+  Ref LastDefFollowCopy(const X86Tables::DecodedOperand& Operand) {
+    // Currently only XMM registers are supported by this helper.
+    // TODO: Support YMM, and GPRs as well when needed.
+    if (!Operand.IsGPR()) {
+      return nullptr;
+    }
+
+    const auto Reg = Operand.Data.GPR.GPR;
+    LOGMAN_THROW_A_FMT(Reg >= X86State::REG_XMM_0 && Reg <= X86State::REG_XMM_15, "LastDefFollowCopy only supports XMM registers");
+
+    const int RegisterIndex = FPR0Index + Reg - X86State::REG_XMM_0;
+    const Ref LastWrite = RegCache.LastDef[RegisterIndex];
+    const auto Header = LastWrite ? GetOpHeader(WrapNode(LastWrite)) : nullptr;
+
+    if (!Header || Header->Op != OP_LOADREGISTER) {
+      return LastWrite;
+    }
+
+    // Check if the last write was a copy of a different XMM.
+    const auto Copy = Header->C<IROp_LoadRegister>();
+    if (Copy->Class != RegClass::FPR || Copy->Reg > FPR15Index - FPR0Index) {
+      return LastWrite;
+    }
+
+    // If the last write was a copy, check if the source of the copy was written in this block,
+    // and if so, return the source instruction instead.
+    const int CopyRegister = FPR0Index + Copy->Reg;
+    const auto CopyInstructionIndex = RegCache.LastDefIndex[RegisterIndex];
+
+    if (!RegCache.LastDef[CopyRegister]) {
+      return nullptr;
+    }
+
+    if (RegCache.LastDefIndex[CopyRegister] < CopyInstructionIndex) {
+      return RegCache.LastDef[CopyRegister];
+    }
+
+    if (RegCache.LastDefIndex[CopyRegister] > CopyInstructionIndex && RegCache.PrevDef[CopyRegister] &&
+        RegCache.PrevDefIndex[CopyRegister] < CopyInstructionIndex) {
+
+      return RegCache.PrevDef[CopyRegister];
+    }
+
+    return nullptr;
+  }
+
   RefPair AVX128_LoadSource_WithOpSize(const X86Tables::DecodedOp& Op, const X86Tables::DecodedOperand& Operand, uint32_t Flags,
                                        bool NeedsHigh, MemoryAccessType AccessType = MemoryAccessType::DEFAULT);
 
@@ -1026,6 +1090,8 @@ public:
 
   void AVX128_VPMULHW(OpcodeArgs, bool Signed);
 
+  void AVX128_VPMADD52xUQ(OpcodeArgs, bool HighHalf);
+
   void AVX128_InsertScalar_CVT_Float_To_Float(OpcodeArgs, IR::OpSize DstElementSize, IR::OpSize SrcElementSize);
 
   void AVX128_Vector_CVT_Float_To_Float(OpcodeArgs, IR::OpSize DstElementSize, IR::OpSize SrcElementSize);
@@ -1068,8 +1134,8 @@ public:
   void AVX128_VPMADDUBSW(OpcodeArgs);
   void AVX128_VPMADDWD(OpcodeArgs);
   void AVX128_VPDPImpl(OpcodeArgs, std::function<Ref(Ref Acc, Ref Src1, Ref Src2)> Helper);
-  void AVX128_VPDPBUSD(OpcodeArgs, bool Saturating);
-  void AVX128_VPDPWSSD(OpcodeArgs, bool Saturating);
+  void AVX128_VPDPBxxD(OpcodeArgs, bool LHSSigned, bool RHSSigned, bool Saturating);
+  void AVX128_VPDPWxxD(OpcodeArgs, bool LHSSigned, bool RHSSigned, bool Saturating);
 
   void AVX128_VBLEND(OpcodeArgs, IR::OpSize ElementSize);
 
@@ -1470,13 +1536,15 @@ private:
 
   Ref PMADDUBSWOpImpl(IR::OpSize Size, Ref Src1, Ref Src2);
 
-  Ref VPDPBUSDOpImpl(IR::OpSize Size, Ref Acc, Ref Src1, Ref Src2, bool Saturating);
+  Ref VPDPBxxDOpImpl(IR::OpSize Size, Ref Acc, Ref Src1, Ref Src2, bool LHSSigned, bool RHSSigned, bool Saturating);
 
-  Ref VPDPWSSDOpImpl(IR::OpSize Size, Ref Acc, Ref Src1, Ref Src2, bool Saturating);
+  Ref VPDPWxxDOpImpl(IR::OpSize Size, Ref Acc, Ref Src1, Ref Src2, bool LHSSigned, bool RHSSigned, bool Saturating);
 
   Ref PMULHRSWOpImpl(OpSize Size, Ref Src1, Ref Src2);
 
   Ref PMULHWOpImpl(OpcodeArgs, bool Signed, Ref Src1, Ref Src2);
+
+  Ref VPMADD52xUQOpImpl(OpSize Size, bool HighHalf, Ref Acc, Ref Src1, Ref Src2);
 
   Ref PMULLOpImpl(OpSize Size, IR::OpSize ElementSize, bool Signed, Ref Src1, Ref Src2);
 

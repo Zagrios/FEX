@@ -133,6 +133,7 @@ public:
   FEX_DEFAULT_VISIBILITY virtual void SetSyscallHandler(FEXCore::HLE::SyscallHandler* Handler) = 0;
   FEX_DEFAULT_VISIBILITY virtual void SetThunkHandler(FEXCore::ThunkHandler* Handler) = 0;
 
+  FEX_DEFAULT_VISIBILITY virtual void SetCPUIDHostFeatures(const FEXCore::CPUID::ARMFeatureRegisters& FeatureRegs) = 0;
   FEX_DEFAULT_VISIBILITY virtual FEXCore::CPUID::FunctionResults RunCPUIDFunction(uint32_t Function, uint32_t Leaf) = 0;
   FEX_DEFAULT_VISIBILITY virtual FEXCore::CPUID::XCRResults RunXCRFunction(uint32_t Function) = 0;
   FEX_DEFAULT_VISIBILITY virtual FEXCore::CPUID::FunctionResults RunCPUIDFunctionName(uint32_t Function, uint32_t Leaf, uint32_t CPU) = 0;
@@ -173,14 +174,6 @@ public:
    * @param HardwareTSOSupported If the hardware supports the TSO memory model or not.
    */
   FEX_DEFAULT_VISIBILITY virtual void SetHardwareTSOSupport(bool HardwareTSOSupported) = 0;
-
-  /**
-   * @brief Enable exiting the JIT when HLT is hit.
-   *
-   * This is to workaround a bug in Wine's longjump function which breaks our unittests.
-   *
-   */
-  FEX_DEFAULT_VISIBILITY virtual void EnableExitOnHLT() = 0;
 
   /**
    * @brief Adds a new Thunk trampoline handler

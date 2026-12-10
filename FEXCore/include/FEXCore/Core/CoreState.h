@@ -416,9 +416,6 @@ struct JITPointers {
   uint64_t ThreadDispatchSyscallHandler {};
   uint64_t ThreadDispatchCPUIDHandler {};
   uint64_t ThreadDispatchRemoveCodeEntry {};
-  uint64_t GuestSignal_SIGILL {};
-  uint64_t GuestSignal_SIGTRAP {};
-  uint64_t GuestSignal_SIGSEGV {};
   uint64_t GuestSignal_SynchronousFault {};
   uint64_t SignalReturnHandler {};
   uint64_t SignalReturnHandlerRT {};
@@ -473,11 +470,6 @@ struct CpuStateFrame {
   uint32_t SignalHandlerRefCounter {};
 
   InternalThreadState* Thread;
-
-#ifdef _WIN32
-  // Set by the kernel on ARM64EC whenever the JIT should cooperatively suspend running guest code.
-  uint32_t SuspendDoorbell {};
-#endif
 
   // Pointers that the JIT needs to load to remove relocations
   JITPointers Pointers;

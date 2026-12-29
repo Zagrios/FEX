@@ -47,9 +47,10 @@ void OpDispatchBuilder::SyscallOp(OpcodeArgs, bool IsSyscallInst) {
   // Calculate flags early.
   CalculateDeferredFlags();
 
-  const auto GPRSize = GetGPROpSize();
+  // Always write all 64 bits of State.rip: GetRelocatedPC zero-extends 32-bit EIP,
+  // and a 32-bit store in WoW64 compat mode would leave stale upper 32 bits from prior 64-bit code.
   auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
-  _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+  _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
 
   if (IsSyscallInst) {
     // If this is the `Syscall` instruction rather than `int 0x80` then we need to do some additional work.
@@ -1404,9 +1405,9 @@ void OpDispatchBuilder::CPUIDOp(OpcodeArgs) {
 
   // Similar to Syscall. Store the RIP to the start of the instruction.
   // CPUID operation will modify the RIP itself.
-  const auto GPRSize = GetGPROpSize();
+  // Always write all 64 bits so WoW64 32-bit compat mode clears any stale upper 32 bits from prior 64-bit code.
   auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
-  _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+  _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
 
   FlushRegisterCache();
 
@@ -5154,8 +5155,6 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
   // Calculate flags early.
   FlushRegisterCache();
 
-  const auto GPRSize = GetGPROpSize();
-
   Ref NewRIP {};
 
   if (SetRIPToNext) {
@@ -5163,10 +5162,10 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
 
     // We want to set RIP to the next instruction after INT3/INT1
     NewRIP = GetRelocatedPC(Op);
-    _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+    _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
   } else if (Op->OP != 0xCE) {
     NewRIP = GetRelocatedPC(Op, -Op->InstSize);
-    _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+    _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
   }
 
   if (Op->OP == 0xCE) { // Conditional to only break if Overflow == 1
@@ -5181,7 +5180,7 @@ void OpDispatchBuilder::INTOp(OpcodeArgs) {
     StartNewBlock();
 
     auto NewRIP = GetRelocatedPC(Op);
-    _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+    _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
     Break(Reason);
 
     // Make sure to start a new block after ending this one
@@ -5429,7 +5428,7 @@ void OpDispatchBuilder::RaiseGPUnless(OpcodeArgs, Ref Cond, CondClass CC) {
   SetFalseJumpTarget(CondJump_, FaultBlock);
   SetCurrentCodeBlock(FaultBlock);
   StartNewBlock();
-  _StoreContextGPR(GetGPROpSize(), GetRelocatedPC(Op, -Op->InstSize), offsetof(FEXCore::Core::CPUState, rip));
+  _StoreContextGPR(OpSize::i64Bit, GetRelocatedPC(Op, -Op->InstSize), offsetof(FEXCore::Core::CPUState, rip));
   Break(FEXCore::IR::BreakDefinition {
     .ErrorRegister = 0,
     .Signal = Core::FAULT_SIGSEGV,
@@ -5443,11 +5442,9 @@ void OpDispatchBuilder::RaiseGPUnless(OpcodeArgs, Ref Cond, CondClass CC) {
 }
 
 void OpDispatchBuilder::BreakOp(OpcodeArgs, FEXCore::IR::BreakDefinition BreakDefinition, Ref RelocatedPC) {
-  const auto GPRSize = GetGPROpSize();
-
   // We don't actually support this instruction
   // Multiblock may hit it though
-  _StoreContextGPR(GPRSize, GetRelocatedPC(Op, -Op->InstSize), offsetof(FEXCore::Core::CPUState, rip));
+  _StoreContextGPR(OpSize::i64Bit, GetRelocatedPC(Op, -Op->InstSize), offsetof(FEXCore::Core::CPUState, rip));
   Break(BreakDefinition, RelocatedPC);
 
   if (Multiblock) {
@@ -5462,7 +5459,7 @@ void OpDispatchBuilder::BreakOp(OpcodeArgs, FEXCore::IR::BreakDefinition BreakDe
 void OpDispatchBuilder::BreakpointOp(OpcodeArgs, uint32_t BP) {
   const auto GPRSize = GetGPROpSize();
   auto NewRIP = GetRelocatedPC(Op, -Op->InstSize);
-  _StoreContextGPR(GPRSize, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
+  _StoreContextGPR(OpSize::i64Bit, NewRIP, offsetof(FEXCore::Core::CPUState, rip));
 
   uint32_t DR6Value {1U << BP};
   _StoreContextGPR(GPRSize, _Constant(DR6Value), offsetof(FEXCore::Core::CPUState, Dr6));
